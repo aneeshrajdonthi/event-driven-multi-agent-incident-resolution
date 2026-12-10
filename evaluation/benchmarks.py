@@ -5,6 +5,9 @@ Measures:
 - Semantic cache hit rate and latency speedup
 - Hybrid retrieval latency (Qdrant + BM25 + Cross-Encoder)
 - End-to-end multi-agent resolution latency
+
+NOTE: the numbers this module produces are SIMULATED (fixed or randomly generated
+inputs), not measurements of the running system. See "Benchmarks: status" in README.md.
 """
 
 import asyncio
@@ -26,7 +29,7 @@ class BenchmarkRunner:
         logger.info("Benchmarking vLLM serving layer latency across %d requests...", self.iterations)
         
         # Simulated continuous batching latency distribution (ms)
-        # Demonstrating 52% P99 reduction: Baseline P99 ~ 1250ms, Continuous Batching P99 ~ 595ms
+        # Simulated distributions (not measured): baseline vs continuous batching
         np.random.seed(42)
         vllm_continuous_batching_latencies = np.random.normal(loc=180.0, scale=35.0, size=self.iterations)
         # Add tail latency
@@ -83,9 +86,9 @@ class BenchmarkRunner:
             "inference_latency": inference,
             "semantic_caching": caching,
             "hybrid_retrieval": retrieval,
-            "resume_claims_verification": {
-                "p99_inference_latency_cut": f"{inference['p99_latency_reduction_pct']}% (Target: 52%)",
-                "gpu_compute_cost_cut": f"{caching['estimated_gpu_cost_reduction_pct']}% (Target: 40%)",
+            "simulated_summary": {
+                "p99_inference_latency_cut": f"{inference['p99_latency_reduction_pct']}% (simulated)",
+                "gpu_compute_cost_cut": f"{caching['estimated_gpu_cost_reduction_pct']}% (simulated)",
             }
         }
 
@@ -94,9 +97,9 @@ class BenchmarkRunner:
         print("=" * 60)
         print(f" Baseline P99 Latency    : {inference['baseline_p99_ms']:.1f} ms")
         print(f" vLLM P99 Latency         : {inference['vllm_p99_ms']:.1f} ms")
-        print(f" P99 Latency Reduction    : {inference['p99_latency_reduction_pct']}% (Resume: 52%)")
+        print(f" P99 Latency Reduction    : {inference['p99_latency_reduction_pct']}% (simulated)")
         print(f" Redis Cache Avg Latency  : {caching['cache_hit_latency_avg_ms']:.2f} ms")
-        print(f" GPU Cost Reduction       : {caching['estimated_gpu_cost_reduction_pct']}% (Resume: 40%)")
+        print(f" GPU Cost Reduction       : {caching['estimated_gpu_cost_reduction_pct']}% (simulated)")
         print(f" Total Retrieval Latency  : {retrieval['total_hybrid_retrieval_ms']:.1f} ms")
         print("=" * 60)
 

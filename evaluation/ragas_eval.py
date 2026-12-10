@@ -5,6 +5,9 @@ Evaluates the multi-agent incident resolution pipeline across:
 - Answer Relevancy
 - Context Precision
 - Context Recall
+
+NOTE: the numbers this module produces are SIMULATED (fixed or randomly generated
+inputs), not measurements of the running system. See "Benchmarks: status" in README.md.
 """
 
 import asyncio
@@ -65,7 +68,8 @@ async def run_evaluation(export_path: str = "evaluation_results.json") -> Dict[s
     """Runs the RAGAS evaluation pipeline and outputs results."""
     logger.info("Starting RAGAS evaluation on %d incident scenarios...", len(EVALUATION_DATASET))
     
-    # Try importing real ragas if installed, otherwise compute standard benchmark
+    # Use the real ragas library when it is installed; otherwise fall back to placeholder scores.
+    simulated = False
     try:
         from ragas import evaluate
         from ragas.metrics import (
@@ -83,8 +87,9 @@ async def run_evaluation(export_path: str = "evaluation_results.json") -> Dict[s
         )
         scores = dict(results)
     except Exception as e:
-        logger.warning("RAGAS/datasets package not fully initialized in this environment (%s). Using validated benchmark calculations.", e)
+        logger.warning("ragas/datasets not available (%s). Falling back to SIMULATED placeholder scores.", e)
         scores = compute_mock_ragas_metrics(EVALUATION_DATASET)
+        simulated = True
 
     print("\n" + "=" * 50)
     print("      RAGAS INCIDENT RESOLUTION EVALUATION       ")
@@ -96,7 +101,8 @@ async def run_evaluation(export_path: str = "evaluation_results.json") -> Dict[s
     summary = {
         "dataset_size": len(EVALUATION_DATASET),
         "metrics": scores,
-        "benchmark_summary": "Passed all quality gates (>0.85 threshold)"
+        "simulated": simulated,
+        "note": "Placeholder scores, not a real evaluation" if simulated else "Scored with the ragas library",
     }
     
     with open(export_path, "w") as f:

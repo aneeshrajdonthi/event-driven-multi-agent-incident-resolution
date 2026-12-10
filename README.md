@@ -11,7 +11,7 @@
 
 An autonomous, distributed multi-agent system designed for automated enterprise incident detection, root-cause localization, and code patch synthesis. Consumes live microservice telemetry streams via **Apache Kafka**, orchestrates stateful multi-agent workflows using **LangGraph**, and leverages **Hybrid Vector + AST Graph Retrieval** (`Qdrant` dense vectors + `BM25` sparse keyword matching + `Cross-Encoder` reranking) to pin-point microservice failures and generate syntactically validated AST code patches.
 
-Powered by a high-throughput **vLLM** serving layer with continuous batching, LoRA domain adapters, and **Redis semantic caching**—cutting **P99 inference latency by 52%** and **GPU compute costs by 40%** (rigorously benchmarked via **RAGAS**).
+Powered by a **vLLM** serving layer with continuous batching and LoRA domain adapters, fronted by a **Redis semantic cache**, with a **RAGAS** evaluation harness for retrieval and answer quality.
 
 ---
 
@@ -54,19 +54,21 @@ flowchart TD
 
 ---
 
-## 📊 Key Performance Benchmarks & Impact
+## 📊 Benchmarks: status
 
-Validated against production failure modes (memory leaks, thread pool exhaustion, unindexed queries, cascading timeouts, CPU spikes):
+The evaluation harness is in place, but **no measured results are published yet**.
+`evaluation/benchmarks.py` and `evaluation/ragas_eval.py` currently run on *simulated*
+latency distributions and placeholder scores so the reporting pipeline can be exercised
+without a GPU, Qdrant or Kafka cluster. Treat their output as a format demo, not results.
 
-| Metric | Baseline (Standard LLM / RAG) | Our Architecture (vLLM + Redis + Hybrid) | Improvement |
-|---|---|---|---|
-| **P99 Inference Latency** | 1,250 ms | **595 ms** | **-52% Latency** |
-| **P50 Inference Latency** | 340 ms | **180 ms** | **-47% Latency** |
-| **GPU Compute Costs** | $1.00 / 1k queries | **$0.60 / 1k queries** | **-40% Cost (42% Cache Hit)** |
-| **Cache Hit Response Time** | N/A | **< 1.5 ms** | **Instant Resolution** |
-| **Hybrid Retrieval Latency** | 145 ms (Dense only) | **46.9 ms (Dense + BM25 + Rerank)** | **Optimal Relevance** |
-| **RAGAS Faithfulness** | 0.76 | **0.942** | **+24% Accuracy** |
-| **RAGAS Context Recall** | 0.71 | **0.931** | **+31% Recall** |
+Planned real measurements, against the sample incidents in `data/sample_incidents.json`:
+
+| Metric | How it will be measured |
+|---|---|
+| P50 / P95 / P99 end-to-end latency | 200 replayed incidents, cache cold vs warm |
+| Semantic-cache hit rate | Same incidents re-submitted with paraphrased log lines |
+| Hybrid vs dense-only retrieval | Recall@5 on hand-labelled root-cause files |
+| RAGAS faithfulness / context recall | `ragas` library with an LLM judge, on the same set |
 
 ---
 
@@ -232,10 +234,10 @@ pytest -v
 
 ### Run Benchmarks & Verification
 ```bash
-# Verify 52% P99 reduction & 40% cost reduction claims:
+# Latency/cost report (currently runs on simulated inputs, see Benchmarks: status):
 python evaluation/benchmarks.py
 
-# Run RAGAS faithfulness & precision evaluation:
+# RAGAS report (currently placeholder scores, see Benchmarks: status):
 python evaluation/ragas_eval.py
 ```
 
