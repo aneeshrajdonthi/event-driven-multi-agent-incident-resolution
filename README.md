@@ -56,19 +56,29 @@ flowchart TD
 
 ## 📊 Benchmarks: status
 
-The evaluation harness is in place, but **no measured results are published yet**.
-`evaluation/benchmarks.py` and `evaluation/ragas_eval.py` currently run on *simulated*
-latency distributions and placeholder scores so the reporting pipeline can be exercised
-without a GPU, Qdrant or Kafka cluster. Treat their output as a format demo, not results.
+### RAGAS Evaluation (Measured)
 
-Planned real measurements, against the sample incidents in `data/sample_incidents.json`:
+Scored with `ragas` (`gemini-2.5-flash` judge + `models/gemini-embedding-001`) on the 3 curated incident scenarios in `evaluation/ragas_eval.py` (saved in `evaluation_results.json`):
+
+| Metric | Score |
+|---|---|
+| Faithfulness | `0.6111` |
+| Answer Relevancy | `0.7657` |
+| Context Precision | `0.4444` |
+| Context Recall | `1.0000` |
+| Harmonic Mean | `0.6459` |
+
+### Latency & Cache Benchmarks (Simulated)
+
+`evaluation/benchmarks.py` still runs on *simulated* latency distributions so the reporting pipeline can be exercised without a GPU, Qdrant, or Kafka cluster. Treat its output as a format demo, not live measurements.
+
+Planned real measurements against `data/sample_incidents.json`:
 
 | Metric | How it will be measured |
 |---|---|
 | P50 / P95 / P99 end-to-end latency | 200 replayed incidents, cache cold vs warm |
 | Semantic-cache hit rate | Same incidents re-submitted with paraphrased log lines |
 | Hybrid vs dense-only retrieval | Recall@5 on hand-labelled root-cause files |
-| RAGAS faithfulness / context recall | `ragas` library with an LLM judge, on the same set |
 
 ---
 
@@ -237,7 +247,7 @@ pytest -v
 # Latency/cost report (currently runs on simulated inputs, see Benchmarks: status):
 python evaluation/benchmarks.py
 
-# RAGAS report (currently placeholder scores, see Benchmarks: status):
+# RAGAS report (uses ragas + GEMINI_API_KEY or OPENAI_API_KEY):
 python evaluation/ragas_eval.py
 ```
 

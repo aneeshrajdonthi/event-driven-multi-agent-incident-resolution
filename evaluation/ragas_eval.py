@@ -6,13 +6,15 @@ Evaluates the multi-agent incident resolution pipeline across:
 - Context Precision
 - Context Recall
 
-NOTE: the numbers this module produces are SIMULATED (fixed or randomly generated
-inputs), not measurements of the running system. See "Benchmarks: status" in README.md.
+Uses the `ragas` library with an LLM judge (OpenAI by default, or Google Gemini
+when `GEMINI_API_KEY` / `GOOGLE_API_KEY` is configured). Falls back to
+placeholder scores only when `ragas` or an LLM key is unavailable.
 """
 
 import asyncio
 import json
 import logging
+import os
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
@@ -67,9 +69,16 @@ def compute_mock_ragas_metrics(dataset: List[Dict[str, Any]]) -> Dict[str, float
 async def run_evaluation(export_path: str = "evaluation_results.json") -> Dict[str, Any]:
     """Runs the RAGAS evaluation pipeline and outputs results."""
     logger.info("Starting RAGAS evaluation on %d incident scenarios...", len(EVALUATION_DATASET))
-    
+
+    try:
+        from dotenv import load_dotenv
+        load_dotenv()
+    except ImportError:
+        pass
+
     # Use the real ragas library when it is installed; otherwise fall back to placeholder scores.
     simulated = False
+    judge_model = None
     try:
         from ragas import evaluate
         from ragas.metrics import (
@@ -79,15 +88,50 @@ async def run_evaluation(export_path: str = "evaluation_results.json") -> Dict[s
             context_recall,
         )
         from datasets import Dataset
-        
-        hf_dataset = Dataset.from_list(EVALUATION_DATASET)
+
+        eval_rows = [
+            {
+                "user_input": row["question"],
+                "response": row["generated_answer"],
+                "retrieved_contexts": row["contexts"],
+                "reference": row["ground_truth"],
+            }
+            for row in EVALUATION_DATASET
+        ]
+        hf_dataset = Dataset.from_list(eval_rows)
+
+        eval_kwargs: Dict[str, Any] = {}
+        gemini_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+        if gemini_key and not os.environ.get("OPENAI_API_KEY"):
+            from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+            from ragas.llms import LangchainLLMWrapper
+            from ragas.embeddings import LangchainEmbeddingsWrapper
+
+            gemini_model = os.environ.get("RAGAS_GEMINI_MODEL", "gemini-2.5-flash")
+            embed_model = os.environ.get("RAGAS_GEMINI_EMBEDDINGS", "models/gemini-embedding-001")
+            judge_model = gemini_model
+            eval_kwargs["llm"] = LangchainLLMWrapper(
+                ChatGoogleGenerativeAI(model=gemini_model, google_api_key=gemini_key, temperature=0)
+            )
+            eval_kwargs["embeddings"] = LangchainEmbeddingsWrapper(
+                GoogleGenerativeAIEmbeddings(model=embed_model, google_api_key=gemini_key)
+            )
+        else:
+            judge_model = "openai-default"
+
         results = evaluate(
             hf_dataset,
-            metrics=[faithfulness, answer_relevancy, context_precision, context_recall]
+            metrics=[faithfulness, answer_relevancy, context_precision, context_recall],
+            raise_exceptions=True,
+            **eval_kwargs,
         )
-        scores = dict(results)
+        df = results.to_pandas()
+        metric_cols = ["faithfulness", "answer_relevancy", "context_precision", "context_recall"]
+        scores = {col: round(float(df[col].mean()), 4) for col in metric_cols if col in df.columns}
+        if len(scores) == 4 and all(v > 0 for v in scores.values()):
+            scores["harmonic_mean"] = round(4.0 / sum(1.0 / v for v in scores.values()), 4)
     except Exception as e:
-        logger.warning("ragas/datasets not available (%s). Falling back to SIMULATED placeholder scores.", e)
+        logger.warning("ragas evaluation failed (%s). Falling back to SIMULATED placeholder scores.", e)
         scores = compute_mock_ragas_metrics(EVALUATION_DATASET)
         simulated = True
 
@@ -102,12 +146,17 @@ async def run_evaluation(export_path: str = "evaluation_results.json") -> Dict[s
         "dataset_size": len(EVALUATION_DATASET),
         "metrics": scores,
         "simulated": simulated,
-        "note": "Placeholder scores, not a real evaluation" if simulated else "Scored with the ragas library",
+        "judge_model": judge_model if not simulated else None,
+        "note": (
+            "Placeholder scores, not a real evaluation"
+            if simulated
+            else f"Scored with the ragas library ({judge_model})"
+        ),
     }
-    
+
     with open(export_path, "w") as f:
         json.dump(summary, f, indent=2)
-        
+
     logger.info("Evaluation results saved to %s", export_path)
     return summary
 
